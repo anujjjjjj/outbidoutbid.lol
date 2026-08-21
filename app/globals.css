@@ -111,6 +111,19 @@ a {
   border-radius: 2px;
 }
 
+/*
+ * #raw/#amount already show focus via their pill's border-color (see BidForm),
+ * so the ring above is unwanted there. Tailwind's `focus-visible:outline-none`
+ * utility can't win this fight — it's compiled inside `@layer utilities`, and
+ * unlayered CSS (the rule above) always beats layered CSS regardless of
+ * specificity. An id selector here, still unlayered, is what actually wins.
+ */
+#raw:focus-visible,
+#amount:focus-visible {
+  outline: none;
+  border-radius: 0;
+}
+
 ::selection {
   background: var(--accent-tint-strong);
   color: var(--accent-dark);
