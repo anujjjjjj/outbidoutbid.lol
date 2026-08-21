@@ -8,7 +8,10 @@ export function polar(): Polar {
   if (!accessToken) throw new Error("POLAR_ACCESS_TOKEN is not set");
   client = new Polar({
     accessToken,
-    server: (process.env.POLAR_SERVER as "sandbox" | "production" | undefined) ?? "production",
+    // "??" only falls back on null/undefined — an env var set to an empty string
+    // (e.g. from a blank .env import) would slip through as server: "", which the
+    // SDK can't resolve to a URL at all. "||" also catches that case.
+    server: (process.env.POLAR_SERVER as "sandbox" | "production" | undefined) || "production",
   });
   return client;
 }

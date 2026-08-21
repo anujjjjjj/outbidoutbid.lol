@@ -15,7 +15,7 @@ async function main() {
 
   const polar = new Polar({
     accessToken,
-    server: (process.env.POLAR_SERVER as "sandbox" | "production" | undefined) ?? "production",
+    server: (process.env.POLAR_SERVER as "sandbox" | "production" | undefined) || "production",
   });
 
   const product = await polar.products.create({
@@ -30,7 +30,7 @@ async function main() {
     ],
   });
 
-  console.log(`Created product ${product.id} on ${process.env.POLAR_SERVER ?? "production"}.`);
+  console.log(`Created product ${product.id} on ${process.env.POLAR_SERVER || "production"}.`);
   console.log("Paste this into POLAR_PRODUCT_ID — do not re-run this script.");
 }
 
