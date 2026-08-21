@@ -49,9 +49,14 @@ Upstash Redis · Vemetric.
 6. **Admin** — set `ADMIN_PASSWORD`. `/admin` and `/api/admin/*` are gated by HTTP Basic Auth
    (`proxy.ts`), username `admin`.
 
-7. **Cron** — set `CRON_SECRET` to any long random string. `vercel.json` schedules
-   `/api/cron/track` every 5 minutes; Vercel Cron sends `Authorization: Bearer $CRON_SECRET`
-   automatically for a project env var of that exact name.
+7. **Cron** — set `CRON_SECRET` (as a Vercel env var) to any long random string. Vercel's Hobby
+   plan only allows daily cron jobs, but the tracker needs 5-minute resolution, so
+   `.github/workflows/track-cron.yml` pings `/api/cron/track` on a schedule instead of using
+   `vercel.json`. It needs two things set on the GitHub repo: the `CRON_SECRET` secret (same
+   value as the Vercel env var) and the `SITE_URL` variable (the deployed domain, e.g.
+   `https://outbidoutbid.lol`) — `gh secret set CRON_SECRET` / `gh variable set SITE_URL` set
+   these. If you upgrade to Vercel Pro later, you can switch back to a `vercel.json` crons entry
+   instead.
 
 Copy `.env.example` to `.env.local` and fill in the above for local development.
 
