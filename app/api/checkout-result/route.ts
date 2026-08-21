@@ -3,14 +3,14 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { previewRank } from "@/lib/rank";
 
 export async function GET(req: NextRequest) {
-  const sessionId = req.nextUrl.searchParams.get("session_id");
-  if (!sessionId) return NextResponse.json({ error: "missing session_id" }, { status: 400 });
+  const checkoutId = req.nextUrl.searchParams.get("checkout_id");
+  if (!checkoutId) return NextResponse.json({ error: "missing checkout_id" }, { status: 400 });
 
   const db = supabaseAdmin();
   const { data: bid } = await db
     .from("bids")
     .select("amount_cents, beat_threshold, threshold_at_bid, listing:listings(id, status)")
-    .eq("stripe_session_id", sessionId)
+    .eq("polar_checkout_id", checkoutId)
     .maybeSingle<{
       amount_cents: number;
       beat_threshold: boolean;

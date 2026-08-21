@@ -19,7 +19,7 @@ export default function SuccessBanner() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const sessionId = params.get("session_id");
+    const checkoutId = params.get("checkout_id");
 
     if (params.get("canceled")) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reading window.location can only happen client-side
@@ -28,14 +28,14 @@ export default function SuccessBanner() {
       return;
     }
 
-    if (!params.get("success") || !sessionId) return;
+    if (!params.get("success") || !checkoutId) return;
     setVisible(true);
     window.history.replaceState({}, "", window.location.pathname);
 
     let tries = 0;
     const poll = async () => {
       tries += 1;
-      const res = await fetch(`/api/checkout-result?session_id=${sessionId}`);
+      const res = await fetch(`/api/checkout-result?checkout_id=${checkoutId}`);
       const data: Result = await res.json();
       if (data.found) {
         setResult(data);

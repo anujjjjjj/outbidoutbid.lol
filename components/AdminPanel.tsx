@@ -36,7 +36,7 @@ export default function AdminPanel({
     if (!confirm("Reject and fully refund this listing?")) return;
     const res = await fetch(`/api/admin/listings/${id}/reject`, { method: "POST" });
     if (res.ok) setItems((prev) => prev.filter((i) => i.id !== id));
-    else alert("Refund failed — check Stripe.");
+    else alert("Refund failed — check Polar.");
   }
 
   async function saveConfig() {

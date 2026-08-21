@@ -6,7 +6,7 @@ export const metadata: Metadata = {
 };
 
 const rules = [
-  "We take real money. Stripe handles it, we never see your card.",
+  "We take real money. Polar handles it, we never see your card.",
   "Your amount decides your rank. Someone can outbid you while you're at checkout. That's the game.",
   "We review every listing. No porn, no crypto casinos, no malware, no politics. Rejected bids are refunded in full.",
   "We don't do refunds once you're live. You bought a spot on a joke website and we gave you one.",

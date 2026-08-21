@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { displayTarget } from "@/lib/format";
 
 /** Last five bids, for the header ticker. Reads via the service role so we don't need to
- * expose the `bids` table (with its Stripe session ids) through the public anon key. */
+ * expose the `bids` table (with its Polar checkout ids) through the public anon key. */
 export async function GET() {
   const db = supabaseAdmin();
   const { data } = await db

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import Stripe from "stripe";
-import { stripe } from "@/lib/stripe";
+import { validateEvent, WebhookVerificationError } from "@polar-sh/sdk/webhooks";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { getCurrentThreshold } from "@/lib/threshold";
 import { previewRank } from "@/lib/rank";
@@ -12,49 +11,53 @@ export const runtime = "nodejs";
 
 /**
  * Fulfilment happens ONLY here, never on the success redirect (people close tabs).
- * Stripe retries webhooks, so this must be idempotent on stripe_session_id.
+ * Polar retries webhooks, so this must be idempotent on polar_checkout_id.
  */
 export async function POST(req: NextRequest) {
-  const signature = req.headers.get("stripe-signature");
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  const secret = process.env.POLAR_WEBHOOK_SECRET;
+  if (!secret) {
+    return NextResponse.json({ error: "Missing secret" }, { status: 400 });
+  }
+
   const rawBody = await req.text();
 
-  if (!signature || !secret) {
-    return NextResponse.json({ error: "Missing signature" }, { status: 400 });
-  }
-
-  let event: Stripe.Event;
+  let event;
   try {
-    event = stripe().webhooks.constructEvent(rawBody, signature, secret);
-  } catch {
-    return NextResponse.json({ error: `Webhook signature verification failed` }, { status: 400 });
+    // validateEvent normalizes headers with Object.keys(), which returns nothing
+    // useful for a Fetch API Headers instance — must flatten to a plain object first.
+    event = validateEvent(rawBody, Object.fromEntries(req.headers), secret);
+  } catch (err) {
+    if (err instanceof WebhookVerificationError) {
+      return NextResponse.json({ error: "Webhook signature verification failed" }, { status: 403 });
+    }
+    throw err;
   }
 
-  if (event.type !== "checkout.session.completed") {
+  if (event.type !== "order.paid") {
     return NextResponse.json({ received: true });
   }
 
-  const session = event.data.object as Stripe.Checkout.Session;
+  const order = event.data;
   const db = supabaseAdmin();
 
   const { data: existingBid } = await db
     .from("bids")
     .select("id")
-    .eq("stripe_session_id", session.id)
+    .eq("polar_checkout_id", order.checkoutId)
     .maybeSingle<{ id: string }>();
   if (existingBid) {
     return NextResponse.json({ received: true, idempotent: true });
   }
 
-  const meta = session.metadata ?? {};
+  const meta = order.metadata ?? {};
   const kind = meta.kind as "url" | "handle" | undefined;
-  const target = meta.target;
-  const amountCents = parseInt(meta.amountCents ?? "0", 10);
-  const thresholdAtBidCents = parseInt(meta.thresholdAtBidCents ?? "0", 10);
-  const email = session.customer_details?.email ?? null;
+  const target = meta.target as string | undefined;
+  const amountCents = parseInt(String(meta.amountCents ?? "0"), 10);
+  const thresholdAtBidCents = parseInt(String(meta.thresholdAtBidCents ?? "0"), 10);
+  const email = order.customer?.email ?? null;
 
   if (!kind || !target || !amountCents) {
-    console.error("webhook: missing metadata on session", session.id);
+    console.error("webhook: missing metadata on order", order.id);
     return NextResponse.json({ received: true, error: "missing metadata" });
   }
 
@@ -91,9 +94,9 @@ export async function POST(req: NextRequest) {
         amount_cents: amountCents,
         status: "pending",
         email,
-        title: meta.title || null,
-        description: meta.description || null,
-        favicon_url: meta.faviconUrl || null,
+        title: (meta.title as string) || null,
+        description: (meta.description as string) || null,
+        favicon_url: (meta.faviconUrl as string) || null,
       })
       .select("*")
       .single<Listing>();
@@ -105,14 +108,15 @@ export async function POST(req: NextRequest) {
     amount_cents: amountCents,
     beat_threshold: false, // set below once we know
     threshold_at_bid: thresholdAtBidCents,
-    stripe_session_id: session.id,
+    polar_checkout_id: order.checkoutId,
+    polar_order_id: order.id,
   });
 
   const liveThreshold = await getCurrentThreshold();
   const beatThreshold = listing.status === "live" && amountCents > liveThreshold.cents;
 
   if (beatThreshold) {
-    await db.from("bids").update({ beat_threshold: true }).eq("stripe_session_id", session.id);
+    await db.from("bids").update({ beat_threshold: true }).eq("polar_checkout_id", order.checkoutId);
     await claimHero(listing);
   } else if (amountCents > thresholdAtBidCents && listing.status === "live" && email) {
     // They aimed to beat it, but the threshold moved during checkout.

@@ -23,7 +23,8 @@ export interface Bid {
   amount_cents: number;
   beat_threshold: boolean;
   threshold_at_bid: number | null;
-  stripe_session_id: string;
+  polar_checkout_id: string;
+  polar_order_id: string | null;
   created_at: string;
 }
 

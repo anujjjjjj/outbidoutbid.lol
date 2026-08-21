@@ -6,7 +6,7 @@ setup only.
 
 ## Stack
 
-Next.js App Router (Vercel) · Supabase (Postgres + Realtime) · Stripe Checkout · Resend ·
+Next.js App Router (Vercel) · Supabase (Postgres + Realtime) · Polar Checkout · Resend ·
 Upstash Redis · Vemetric.
 
 ## First-time setup
@@ -18,14 +18,22 @@ Upstash Redis · Vemetric.
    - Copy the project URL + `anon` key → `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
    - Realtime is enabled on `listings`, `outbid_snapshots`, `config`, `reigns` by the migration.
 
-2. **Stripe** (live mode — this is real money)
-   - `STRIPE_SECRET_KEY` from the dashboard.
-   - Add a webhook endpoint pointing at `/api/webhook`, subscribed to `checkout.session.completed`.
-     Copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
+2. **Polar** (live mode — this is real money)
+   - Create an organization at [polar.sh](https://polar.sh), then create an access token and set
+     `POLAR_ACCESS_TOKEN`.
+   - Run `npx tsx scripts/create-polar-product.ts` once — it creates the pay-what-you-want product
+     every checkout attaches to (bids don't have a fixed price, so this is a one-time setup step,
+     not something checkout creates on the fly). Paste the printed id into `POLAR_PRODUCT_ID`.
+   - Add a webhook endpoint pointing at `/api/webhook`, subscribed to `order.paid`. Copy its
+     signing secret into `POLAR_WEBHOOK_SECRET`.
    - Fulfilment happens **only** in the webhook, never on the success redirect — see
-     `app/api/webhook/route.ts`. It's idempotent on `stripe_session_id`, so Stripe's retries are safe.
-   - Read Stripe's acceptable use policy and handle sales tax before taking real payments — this
-     codebase doesn't do either for you.
+     `app/api/webhook/route.ts`. It's idempotent on `polar_checkout_id`, so Polar's retries are safe.
+   - Set `POLAR_SERVER=sandbox` to test end-to-end against Polar's sandbox environment (and run the
+     setup script once for sandbox too — product ids don't carry over) before switching to
+     production. Polar's CLI (`polar listen http://localhost:3000/api/webhook`) can relay webhooks
+     to your local dev server without deploying anything.
+   - Read Polar's acceptable use policy and handle tax registrations before taking real payments —
+     this codebase doesn't do either for you.
 
 3. **Resend** — verify a sending domain, set `RESEND_API_KEY`. Without it, emails are skipped with
    a console warning rather than crashing checkout.
@@ -65,7 +73,7 @@ all push through `components/HomeClient.tsx` without a page reload.
 ## Moderation
 
 New listings land `pending` and are invisible on the board (and can't hold the hero) until
-approved at `/admin`. Rejecting a listing issues a full Stripe refund and marks it `refunded`.
+approved at `/admin`. Rejecting a listing issues a full Polar refund and marks it `refunded`.
 Re-bidding an existing `live` listing doesn't require re-review; re-bidding a `removed` or
 `refunded` one sends it back to `pending`.
 
@@ -83,6 +91,6 @@ or writes real data works until Supabase is wired up.
 
 ## What this repo does not do for you
 
-- Create the Supabase/Stripe/Resend/Vemetric/Upstash accounts — those need your own live
+- Create the Supabase/Polar/Resend/Vemetric/Upstash accounts — those need your own live
   credentials, per the constraints in the brief (real money, live mode, no simulated infra).
-- Business registration, Stripe AUP review, or sales tax handling.
+- Business registration, Polar AUP review, or tax registrations.

@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { stripe } from "@/lib/stripe";
+import { polar } from "@/lib/polar";
 import { getCurrentThreshold } from "@/lib/threshold";
 import { belowFloor, parseTarget } from "@/lib/target";
 import { rateLimit } from "@/lib/ratelimit";
 import { scrapeMetadata } from "@/lib/scrape";
-import { displayTarget, resolveTargetUrl } from "@/lib/format";
 
 const bodySchema = z.object({
   raw: z.string().min(1).max(200),
@@ -50,25 +49,16 @@ export async function POST(req: NextRequest) {
     target.kind === "url" ? scrapeMetadata(target.target) : Promise.resolve(null),
   ]);
 
-  const displayName =
-    metadata?.title || (target.kind === "url" ? displayTarget("url", target.target) : displayTarget("handle", target.target));
+  const productId = process.env.POLAR_PRODUCT_ID;
+  if (!productId) {
+    console.error("checkout: POLAR_PRODUCT_ID is not set");
+    return NextResponse.json({ error: "Couldn't reach checkout. Try again in a moment." }, { status: 502 });
+  }
 
   try {
-    const session = await stripe().checkout.sessions.create({
-      mode: "payment",
-      line_items: [
-        {
-          price_data: {
-            currency: "usd",
-            unit_amount: amountCents,
-            product_data: {
-              name: `outbidoutbid.lol listing: ${displayName}`,
-              description: `A spot on the leaderboard for ${resolveTargetUrl(target.kind, target.target)}`,
-            },
-          },
-          quantity: 1,
-        },
-      ],
+    const checkout = await polar().checkouts.create({
+      products: [productId],
+      amount: amountCents,
       metadata: {
         kind: target.kind,
         target: target.target,
@@ -78,11 +68,11 @@ export async function POST(req: NextRequest) {
         description: metadata?.description ?? "",
         faviconUrl: metadata?.faviconUrl ?? "",
       },
-      success_url: `${process.env.NEXT_PUBLIC_SITE_URL}/?success=1&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${process.env.NEXT_PUBLIC_SITE_URL}/?canceled=1`,
+      successUrl: `${process.env.NEXT_PUBLIC_SITE_URL}/?success=1&checkout_id={CHECKOUT_ID}`,
+      returnUrl: `${process.env.NEXT_PUBLIC_SITE_URL}/?canceled=1`,
     });
 
-    return NextResponse.json({ url: session.url });
+    return NextResponse.json({ url: checkout.url });
   } catch (err) {
     console.error("checkout session creation failed:", err);
     return NextResponse.json(
